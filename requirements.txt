@@ -1,0 +1,4 @@
+flask>=2.0
+aiohttp>=3.8
+playwright>=1.40
+beautifulsoup4>=4.12

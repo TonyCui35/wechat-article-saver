@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>微信文章下载器</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .card {
+            background: #fff;
+            border-radius: 16px;
+            padding: 32px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 24px;
+            font-size: 28px;
+        }
+        
+        h1 span {
+            margin-right: 8px;
+        }
+        
+        .download-form {
+            display: flex;
+            gap: 12px;
+        }
+        
+        input[type="text"] {
+            flex: 1;
+            padding: 14px 18px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            padding: 14px 28px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .message {
+            margin-top: 16px;
+            padding: 12px 16px;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .message.success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            display: block;
+        }
+        
+        .message.error {
+            background: #ffebee;
+            color: #c62828;
+            display: block;
+        }
+        
+        h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 20px;
+        }
+        
+        .article-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        
+        .article-item {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            transition: transform 0.2s;
+        }
+        
+        .article-item:hover {
+            transform: translateX(4px);
+        }
+        
+        .article-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .article-meta {
+            font-size: 13px;
+            color: #888;
+            margin-bottom: 12px;
+        }
+        
+        .article-stats {
+            display: flex;
+            gap: 16px;
+            font-size: 13px;
+            color: #666;
+        }
+        
+        .article-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 13px;
+            border-radius: 6px;
+        }
+        
+        .btn-view {
+            background: #4CAF50;
+        }
+        
+        .btn-download {
+            background: #2196F3;
+        }
+        
+        .btn-delete {
+            background: #f44336;
+        }
+        
+        .status-pending {
+            color: #ff9800;
+        }
+        
+        .status-done {
+            color: #4CAF50;
+        }
+        
+        .status-error {
+            color: #f44336;
+        }
+        
+        .empty-state {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #667eea;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        @media (max-width: 600px) {
+            .download-form {
+                flex-direction: column;
+            }
+            
+            .article-actions {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1><span>📚</span>微信文章下载器</h1>
+            <div class="download-form">
+                <input type="text" id="urlInput" placeholder="粘贴微信公众号文章链接...">
+                <button id="downloadBtn" onclick="submitDownload()">下载</button>
+            </div>
+            <div id="message" class="message"></div>
+        </div>
+        
+        <div class="card">
+            <h2>📁 下载历史</h2>
+            <div id="articleList" class="article-list">
+                <div class="empty-state">加载中...</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 加载文章列表
+        async function loadArticles() {
+            try {
+                const resp = await fetch('/api/articles');
+                const articles = await resp.json();
+                
+                const list = document.getElementById('articleList');
+                
+                if (articles.length === 0) {
+                    list.innerHTML = '<div class="empty-state">暂无下载记录</div>';
+                    return;
+                }
+                
+                list.innerHTML = articles.map(a => `
+                    <div class="article-item" id="article-${a.id}">
+                        <div class="article-title">
+                            ${a.status === 'pending' ? '<span class="loading"></span>' : ''}
+                            ${escapeHtml(a.title)}
+                        </div>
+                        <div class="article-meta">
+                            ${formatDate(a.created_at)} · 
+                            <span class="status-${a.status}">
+                                ${a.status === 'pending' ? '下载中...' : a.status === 'done' ? '已完成' : '下载失败'}
+                            </span>
+                        </div>
+                        ${a.status === 'done' ? `
+                            <div class="article-stats">
+                                <span>📷 ${a.image_count} 张图片</span>
+                                <span>🎬 ${a.video_count} 个视频</span>
+                            </div>
+                            <div class="article-actions">
+                                <button class="btn-small btn-view" onclick="window.open('/articles/${a.id}/', '_blank')">查看</button>
+                                <button class="btn-small btn-download" onclick="window.location='/articles/${a.id}/download'">下载ZIP</button>
+                                <button class="btn-small btn-delete" onclick="deleteArticle(${a.id})">删除</button>
+                            </div>
+                        ` : `
+                            <div class="article-actions">
+                                <button class="btn-small btn-delete" onclick="deleteArticle(${a.id})">取消</button>
+                            </div>
+                        `}
+                    </div>
+                `).join('');
+                
+                // 如果有pending状态的，继续刷新
+                if (articles.some(a => a.status === 'pending')) {
+                    setTimeout(loadArticles, 3000);
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+        
+        // 提交下载
+        async function submitDownload() {
+            const input = document.getElementById('urlInput');
+            const btn = document.getElementById('downloadBtn');
+            const msg = document.getElementById('message');
+            const url = input.value.trim();
+            
+            if (!url) {
+                showMessage('请输入文章链接', 'error');
+                return;
+            }
+            
+            btn.disabled = true;
+            btn.textContent = '提交中...';
+            
+            try {
+                const resp = await fetch('/api/download', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({url})
+                });
+                
+                const data = await resp.json();
+                
+                if (resp.ok) {
+                    showMessage('下载任务已开始！', 'success');
+                    input.value = '';
+                    loadArticles();
+                } else {
+                    showMessage(data.error || '提交失败', 'error');
+                }
+            } catch (e) {
+                showMessage('网络错误', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '下载';
+            }
+        }
+        
+        // 删除文章
+        async function deleteArticle(id) {
+            if (!confirm('确定要删除这篇文章吗？')) return;
+            
+            try {
+                await fetch(`/api/articles/${id}`, {method: 'DELETE'});
+                loadArticles();
+            } catch (e) {
+                alert('删除失败');
+            }
+        }
+        
+        // 工具函数
+        function showMessage(text, type) {
+            const msg = document.getElementById('message');
+            msg.textContent = text;
+            msg.className = 'message ' + type;
+            setTimeout(() => msg.className = 'message', 3000);
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function formatDate(str) {
+            if (!str) return '';
+            const d = new Date(str);
+            return d.toLocaleString('zh-CN');
+        }
+        
+        // 回车提交
+        document.getElementById('urlInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') submitDownload();
+        });
+        
+        // 初始化
+        loadArticles();
+    </script>
+</body>
+</html>
